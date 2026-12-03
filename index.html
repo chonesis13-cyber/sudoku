@@ -115,7 +115,7 @@ button.t.ghost{border:1px solid var(--line);border-radius:10px;font-size:19px;mi
   <header><h1>스도쿠(by JS)</h1><span class="hr"><button class="t" id="sd" aria-pressed="true" aria-label="소리와 진동 켜짐">🔊</button><span id="tm" aria-label="경과 시간">00:00</span></span></header>
   <div id="bd" role="grid" aria-label="스도쿠 판" tabindex="0"></div>
   <div class="side">
-    <div id="start" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="sbox"><h2 id="sh">스도쿠(by JS)</h2><p class="sub">난이도를 선택해 주세요</p>
+    <div id="start" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="sbox"><h2 id="sh">스도쿠(by JS)</h2><button class="t go" id="rs" hidden></button><p class="sub">난이도를 선택해 주세요</p>
     <div class="seg" id="df" role="group" aria-label="난이도">
       <button class="t" data-k="easy">쉬움</button>
       <button class="t" data-k="mid">보통</button>
@@ -228,7 +228,7 @@ function newGame(){
     sol=bsol.slice();const p=best;
     giv=p.map(v=>v>0);cur=p.slice();nt=Array(81).fill(0);
     hist=[];sel=-1;hints=0;miss=0;streak=0;done=false;over=false;sec=0;
-    clearInterval(tm);tm=setInterval(()=>{if(!done&&!over){sec++;$('#tm').textContent=fmt(sec)}},1000);
+    clearInterval(tm);tm=setInterval(()=>{if(!done&&!over){sec++;$('#tm').textContent=fmt(sec);if(sec%5===0)save()}},1000);
     $('#tm').textContent='00:00';$('#st').textContent='';render();$('#start').hidden=true;$('#sm').textContent='';gen=false;
   },20);
 }
@@ -252,7 +252,7 @@ function render(){
   for(let d=1;d<=9;d++){const rem=9-cur.filter(v=>v===d).length;
     p+=`<button data-d="${d}" class="${rem<=0?'off':''}" aria-label="${d} 입력">${d}<small>${rem}</small></button>`}
   $('#pd').innerHTML=p;
-  $('#dn').textContent=LBL[dif];$('#ms').textContent=miss+'/'+MAXM;$('#hs').textContent=MAXH-hints;$('#hi').textContent='힌트 '+(MAXH-hints);
+  $('#dn').textContent=LBL[dif];$('#ms').textContent=miss+'/'+MAXM;$('#hs').textContent=MAXH-hints;$('#hi').textContent='힌트 '+(MAXH-hints);save();
 }
 const snap=()=>{hist.push([cur.slice(),nt.slice()]);if(hist.length>200)hist.shift()};
 function put(v){
@@ -333,7 +333,7 @@ function check(){
     $('#st').textContent='게임 오버! 실수가 3번 쌓였어요. 새 게임으로 다시 도전해 보세요.';return;
   }
   if(cur.every((v,i)=>v===sol[i])){
-    done=true;clearInterval(tm);setTimeout(celebrate,600);
+    done=true;clearInterval(tm);setTimeout(celebrate,600);save();
     $('#st').textContent=`완성했어요! 걸린 시간 ${fmt(sec)}, 실수 ${miss}회, 힌트 ${hints}회`;
   }else $('#st').textContent='';
 }
@@ -346,9 +346,9 @@ $('#df').addEventListener('click',e=>{
   newGame();
 });
 $('#pn').onclick=()=>{pen=!pen;$('#pn').setAttribute('aria-pressed',pen)};
-$('#er').onclick=erase;$('#un').onclick=undo;$('#hi').onclick=hint;$('#ng').onclick=()=>{$('#cx').hidden=!cur||done||over;$('#start').hidden=false};
+$('#er').onclick=erase;$('#un').onclick=undo;$('#hi').onclick=hint;$('#ng').onclick=()=>{$('#cx').hidden=!cur||done||over;refreshResume();$('#start').hidden=false};
 $('#cx').onclick=()=>{$('#start').hidden=true};
-$('#wn').onclick=()=>{$('#win').hidden=true;$('#cx').hidden=true;$('#start').hidden=false};
+$('#wn').onclick=()=>{$('#win').hidden=true;$('#cx').hidden=true;refreshResume();$('#start').hidden=false};
 $('#wc').onclick=()=>{$('#win').hidden=true};
 $('#sd').onclick=()=>{
   snd=!snd;const b=$('#sd');
@@ -372,6 +372,33 @@ document.addEventListener('keydown',e=>{
     render();
   }
 });
+function save(){
+  try{
+    if(!cur)return;
+    if(done||over)localStorage.removeItem('sdk-save');
+    else localStorage.setItem('sdk-save',JSON.stringify({dif,sol,giv,cur,nt,sec,miss,hints}));
+  }catch(e){}
+}
+function readSave(){
+  try{
+    const d=JSON.parse(localStorage.getItem('sdk-save')||'null');
+    return d&&d.cur&&d.cur.length===81&&d.sol&&d.giv&&d.nt?d:null;
+  }catch(e){return null}
+}
+function refreshResume(){
+  const d=readSave(),b=$('#rs'),active=cur&&!done&&!over;
+  if(d&&!active){b.hidden=false;b.textContent='이어서 하기 ('+LBL[d.dif]+', '+fmt(d.sec||0)+')'}else b.hidden=true;
+}
+function resume(){
+  const d=readSave();if(!d)return;
+  dif=d.dif;sol=d.sol;giv=d.giv;cur=d.cur;nt=d.nt;sec=d.sec||0;miss=d.miss||0;hints=d.hints||0;
+  hist=[];sel=-1;streak=0;done=false;over=false;gen=false;
+  clearInterval(tm);
+  tm=setInterval(()=>{if(!done&&!over){sec++;$('#tm').textContent=fmt(sec);if(sec%5===0)save()}},1000);
+  $('#tm').textContent=fmt(sec);$('#st').textContent='';
+  render();$('#start').hidden=true;
+}
+$('#rs').onclick=resume;
 const FS=[1,1.15,1.3],FSL=['보통','크게','아주 크게'];
 let fsI=0,hc=false;
 function applyOpts(){
@@ -385,6 +412,7 @@ document.querySelectorAll('.optfs').forEach(b=>{b.onclick=()=>{fsI=(fsI+1)%3;app
 document.querySelectorAll('.opthc').forEach(b=>{b.onclick=()=>{hc=!hc;applyOpts()}});
 try{const o=JSON.parse(localStorage.getItem('sdk-opts')||'{}');if(o.fsI>=0&&o.fsI<3)fsI=o.fsI;hc=!!o.hc}catch(e){}
 applyOpts();
+refreshResume();
 </script>
 </body>
 </html>
